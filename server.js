@@ -37,6 +37,8 @@ function hours(rows) {
 const app = express();
 app.set('trust proxy', 1);
 app.use(express.json(), cookieParser(), express.static('public'));
+app.use((req, res, next) => { console.log(new Date().toISOString(), req.method, req.url); next(); });
+app.get('/health', (req, res) => res.send('ok'));
 
 function auth(req, res, next) {
   const uid = sessions.get(req.cookies.sid);
@@ -50,12 +52,23 @@ function auth(req, res, next) {
 const need = (...roles) => (req, res, next) =>
   roles.includes(req.user.role) ? next() : res.status(403).json({ error: 'Forbidden' });
 
-app.post('/api/login', (req, res) => {
-  const u = db.prepare('select * from users where phone=?').get(req.body.phone);
-  if (!u || !bcrypt.compareSync(req.body.pwd || '', u.pwd)) return res.status(401).json({ error: 'Bad credentials' });
-  const sid = crypto.randomUUID(); sessions.set(sid, u.id);
-  res.cookie('sid', sid, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' })
+// app.post('/api/login', (req, res) => {
+//   const u = db.prepare('select * from users where phone=?').get(req.body.phone);
+//   if (!u || !bcrypt.compareSync(req.body.pwd || '', u.pwd)) return res.status(401).json({ error: 'Bad credentials' });
+//   const sid = crypto.randomUUID(); sessions.set(sid, u.id);
+//   res.cookie('sid', sid, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' })
 
+// });
+app.post('/api/login', (req, res) => {
+  try {
+    console.log('login body:', req.body && req.body.phone);
+    const u = db.prepare('select * from users where phone=?').get(req.body.phone);
+    console.log('user found:', !!u);
+    if (!u || !bcrypt.compareSync(req.body.pwd || '', u.pwd)) return res.status(401).json({ error: 'Bad credentials' });
+    const sid = crypto.randomUUID(); sessions.set(sid, u.id);
+    console.log('login ok');
+    res.cookie('sid', sid, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' }).json({ ok: true });
+  } catch (e) { console.error('login error', e); res.status(500).json({ error: e.message }); }
 });
 app.post('/api/logout', (req, res) => { sessions.delete(req.cookies.sid); res.json({ ok: true }); });
 app.get('/api/me', auth, (req, res) => {
