@@ -17,8 +17,8 @@ if (!db.prepare('select 1 from users where phone=?').get('admin'))
     .run('Super', 'Admin', 'admin', 'SUPERADMIN', bcrypt.hashSync('admin123', 10));
 
 const SECRET = process.env.QR_SECRET || 'dev-secret';
-const FLOW = ['CLOCK_IN','BREAK_OUT','BREAK_IN','LUNCH_OUT','LUNCH_IN','BREAK_OUT','BREAK_IN','CLOCK_OUT'];
-const CAN = { SUPERADMIN: ['OWNER','ADMIN','USER'], OWNER: ['ADMIN','USER'], ADMIN: ['USER'], USER: [] };
+const FLOW = ['CLOCK_IN', 'BREAK_OUT', 'BREAK_IN', 'LUNCH_OUT', 'LUNCH_IN', 'BREAK_OUT', 'BREAK_IN', 'CLOCK_OUT'];
+const CAN = { SUPERADMIN: ['OWNER', 'ADMIN', 'USER'], OWNER: ['ADMIN', 'USER'], ADMIN: ['USER'], USER: [] };
 const PERIOD_ANCHOR = new Date('2026-01-05T00:00:00'); // start of a pay period
 const sessions = new Map();
 const today = (d = new Date()) => d.toLocaleDateString('en-CA');
@@ -28,13 +28,14 @@ const unsign = t => { const [id] = String(t).split('.'); return sign(id) === t ?
 function hours(rows) {
   let ms = 0, start = null;
   for (const r of rows) {
-    if (['CLOCK_IN','BREAK_IN','LUNCH_IN'].includes(r.type)) start = new Date(r.ts);
+    if (['CLOCK_IN', 'BREAK_IN', 'LUNCH_IN'].includes(r.type)) start = new Date(r.ts);
     else if (start) { ms += new Date(r.ts) - start; start = null; }
   }
   return +(ms / 3600000).toFixed(2);
 }
 
 const app = express();
+app.set('trust proxy', 1);
 app.use(express.json(), cookieParser(), express.static('public'));
 
 function auth(req, res, next) {
@@ -53,7 +54,8 @@ app.post('/api/login', (req, res) => {
   const u = db.prepare('select * from users where phone=?').get(req.body.phone);
   if (!u || !bcrypt.compareSync(req.body.pwd || '', u.pwd)) return res.status(401).json({ error: 'Bad credentials' });
   const sid = crypto.randomUUID(); sessions.set(sid, u.id);
-  res.cookie('sid', sid, { httpOnly: true, sameSite: 'lax' }).json({ ok: true });
+  res.cookie('sid', sid, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' })
+
 });
 app.post('/api/logout', (req, res) => { sessions.delete(req.cookies.sid); res.json({ ok: true }); });
 app.get('/api/me', auth, (req, res) => {
@@ -143,4 +145,4 @@ app.get('/api/alerts', auth, need('OWNER', 'ADMIN', 'SUPERADMIN'), (req, res) =>
   res.json(db.prepare(`select * from alerts where business_id in (${ids.join(',')}) order by work_date desc`).all());
 });
 
-app.listen(3000, () => console.log('http://localhost:3000'));
+app.listen(process.env.PORT || 3000, '0.0.0.0', () => console.log('running'));
