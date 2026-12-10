@@ -1,9 +1,10 @@
 <!doctype html>
 <html><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>TimeClock</title>
-<script src="https://unpkg.com/html5-qrcode"></script>
-<style>
+    <meta charset="utf-8"><meta name="viewport"
+      content="width=device-width,initial-scale=1">
+    <title>TimeClock</title>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <style>
  body{font-family:system-ui;max-width:760px;margin:auto;padding:12px}
  input,select,button{padding:8px;margin:3px 0;width:100%;box-sizing:border-box}
  button{cursor:pointer} table{width:100%;border-collapse:collapse}
@@ -11,51 +12,62 @@
  .card{border:1px solid #ccc;border-radius:8px;padding:12px;margin:12px 0}
  .hide{display:none}
 </style></head><body>
-<h2>TimeClock</h2>
+    <h2>TimeClock</h2>
 
-<div id="login" class="card hide">
-  <input id="phone" placeholder="Phone / username">
-  <input id="pwd" type="password" placeholder="Password">
-  <button onclick="login()">Log in</button>
-  <div id="loginErr" style="color:red"></div>
-</div>
-
-<div id="app" class="hide">
-  <div>Hi <b id="who"></b> (<span id="role"></span>) <button style="width:auto" onclick="logout()">Logout</button></div>
-  <div id="msg" style="color:green"></div>
-
-  <div class="card">
-    <h3>Today</h3>
-    <div>Next action: <b id="next"></b> &nbsp; Total: <b id="total"></b> h</div>
-    <button onclick="startScan()">Scan QR (camera)</button>
-    <div id="reader"></div>
-    <table id="todayTbl"></table>
-  </div>
-
-  <div class="card"><h3>Timesheet (2-week pay period)</h3><div id="ts"></div></div>
-
-  <div id="mgr" class="hide">
-    <div class="card" id="bizCard"><h3>Businesses</h3>
-      <div id="bizList"></div>
-      <div id="bizForm"><input id="bn" placeholder="Business name"><input id="ba" placeholder="Address">
-      <button onclick="addBiz()">Create business</button></div>
-      <img id="qrimg"><div id="qrurl" style="word-break:break-all;font-size:12px"></div>
+    <div id="login" class="card hide">
+      <input id="phone" placeholder="Phone / username">
+      <input id="pwd" type="password" placeholder="Password">
+      <button onclick="login()">Log in</button>
+      <div id="loginErr" style="color:red"></div>
     </div>
-    <div class="card"><h3>Create user</h3>
-      <input id="f" placeholder="First name"><input id="l" placeholder="Last name">
-      <input id="ta" placeholder="Type of account"><input id="wa" placeholder="Work address">
-      <input id="ph" placeholder="Phone (login)"><input id="pw" type="password" placeholder="Password">
-      <select id="rl"></select>
-      <select id="bz" multiple></select>
-      <button onclick="addUser()">Create</button>
-    </div>
-    <div class="card"><h3>Today's ledger (all)</h3><table id="led"></table></div>
-    <div class="card"><h3>Shared-device alerts</h3><table id="alerts"></table></div>
-  </div>
-</div>
 
-<script>
+    <div id="app" class="hide">
+      <div>Hi <b id="who"></b> (<span id="role"></span>) <button
+          style="width:auto" onclick="logout()">Logout</button></div>
+      <div id="msg" style="color:green"></div>
+
+      <div class="card">
+        <h3>Today</h3>
+        <div>Next action: <b id="next"></b> &nbsp; Total: <b id="total"></b>
+          h</div>
+        <button onclick="startScan()">Scan QR (camera)</button>
+        <div id="reader"></div>
+        <table id="todayTbl"></table>
+      </div>
+
+      <div class="card"><h3>Timesheet (2-week pay period)</h3><div
+          id="ts"></div></div>
+
+      <div id="mgr" class="hide">
+        <div class="card" id="bizCard"><h3>Businesses</h3>
+          <div id="bizList"></div>
+          <div id="bizForm"><input id="bn" placeholder="Business name"><input
+              id="ba" placeholder="Address">
+            <button onclick="addBiz()">Create business</button></div>
+          <img id="qrimg"><div id="qrurl"
+            style="word-break:break-all;font-size:12px"></div>
+        </div>
+        <div class="card"><h3>Create user</h3>
+          <input id="f" placeholder="First name"><input id="l"
+            placeholder="Last name">
+          <input id="ta" placeholder="Type of account"><input id="wa"
+            placeholder="Work address">
+          <input id="ph" placeholder="Phone (login)"><input id="pw"
+            type="password" placeholder="Password">
+          <select id="rl"></select>
+          <select id="bz" multiple></select>
+          <button onclick="addUser()">Create</button>
+        </div>
+        <div class="card"><h3>Today's ledger (all)</h3><table
+            id="led"></table></div>
+        <div class="card"><h3>Shared-device alerts</h3><table
+            id="alerts"></table></div>
+      </div>
+    </div>
+
+    <script>
 const $ = id => document.getElementById(id);
+const hm = h => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`; };
 const api = async (url, body) => {
   const r = await fetch(url, body ? { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) } : {});
   const j = await r.json().catch(()=>({})); if (!r.ok) throw new Error(j.error || r.status); return j;
@@ -96,12 +108,12 @@ async function startScan() {
 
 async function refresh() {
   const t = await api('/api/today');
-  $('next').textContent = t.next || 'Done'; $('total').textContent = t.totalHours;
+  $('next').textContent = t.next || 'Done'; $('total').textContent = hm(t.totalHours);
   $('todayTbl').innerHTML = '<tr><th>Action</th><th>Time</th><th>IP</th></tr>' +
     t.rows.map(r => `<tr><td>${r.type}</td><td>${new Date(r.ts).toLocaleTimeString()}</td><td>${r.ip}</td></tr>`).join('');
   const ts = await api('/api/timesheet');
-  $('ts').innerHTML = `Period from ${ts.start} - <b>${ts.total} h</b><table>` +
-    ts.days.map(d => `<tr><td>${d.date}</td><td>${d.hours} h</td></tr>`).join('') + '</table>';
+  $('ts').innerHTML = `Period from ${ts.start} - <b>${hm(ts.total)}</b><table>` +
+    ts.days.map(d => `<tr><td>${d.date}</td><td>${hm(d.hours)}</td></tr>`).join('') + '</table>';
   if (me.role !== 'USER') loadMgr();
 }
 
