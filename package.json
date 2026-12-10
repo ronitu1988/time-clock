@@ -12,5 +12,5 @@
     "express": "^4.19.2",
     "qrcode": "^1.5.3"
   },
-  "engines": { "node": ">=20" }
+  "engines": { "node": "20.x" }
 }
