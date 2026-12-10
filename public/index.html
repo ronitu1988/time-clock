@@ -1,0 +1,134 @@
+<!doctype html>
+<html><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TimeClock</title>
+<script src="https://unpkg.com/html5-qrcode"></script>
+<style>
+ body{font-family:system-ui;max-width:760px;margin:auto;padding:12px}
+ input,select,button{padding:8px;margin:3px 0;width:100%;box-sizing:border-box}
+ button{cursor:pointer} table{width:100%;border-collapse:collapse}
+ td,th{border-bottom:1px solid #ddd;padding:4px;text-align:left}
+ .card{border:1px solid #ccc;border-radius:8px;padding:12px;margin:12px 0}
+ .hide{display:none}
+</style></head><body>
+<h2>TimeClock</h2>
+
+<div id="login" class="card hide">
+  <input id="phone" placeholder="Phone / username">
+  <input id="pwd" type="password" placeholder="Password">
+  <button onclick="login()">Log in</button>
+  <div id="loginErr" style="color:red"></div>
+</div>
+
+<div id="app" class="hide">
+  <div>Hi <b id="who"></b> (<span id="role"></span>) <button style="width:auto" onclick="logout()">Logout</button></div>
+  <div id="msg" style="color:green"></div>
+
+  <div class="card">
+    <h3>Today</h3>
+    <div>Next action: <b id="next"></b> &nbsp; Total: <b id="total"></b> h</div>
+    <button onclick="startScan()">Scan QR (camera)</button>
+    <div id="reader"></div>
+    <table id="todayTbl"></table>
+  </div>
+
+  <div class="card"><h3>Timesheet (2-week pay period)</h3><div id="ts"></div></div>
+
+  <div id="mgr" class="hide">
+    <div class="card" id="bizCard"><h3>Businesses</h3>
+      <div id="bizList"></div>
+      <div id="bizForm"><input id="bn" placeholder="Business name"><input id="ba" placeholder="Address">
+      <button onclick="addBiz()">Create business</button></div>
+      <img id="qrimg"><div id="qrurl" style="word-break:break-all;font-size:12px"></div>
+    </div>
+    <div class="card"><h3>Create user</h3>
+      <input id="f" placeholder="First name"><input id="l" placeholder="Last name">
+      <input id="ta" placeholder="Type of account"><input id="wa" placeholder="Work address">
+      <input id="ph" placeholder="Phone (login)"><input id="pw" type="password" placeholder="Password">
+      <select id="rl"></select>
+      <select id="bz" multiple></select>
+      <button onclick="addUser()">Create</button>
+    </div>
+    <div class="card"><h3>Today's ledger (all)</h3><table id="led"></table></div>
+    <div class="card"><h3>Shared-device alerts</h3><table id="alerts"></table></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const api = async (url, body) => {
+  const r = await fetch(url, body ? { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) } : {});
+  const j = await r.json().catch(()=>({})); if (!r.ok) throw new Error(j.error || r.status); return j;
+};
+const deviceId = localStorage.did || (localStorage.did = crypto.randomUUID());
+const CAN = { SUPERADMIN:['OWNER','ADMIN','USER'], OWNER:['ADMIN','USER'], ADMIN:['USER'] };
+let me, scanner;
+const pending = new URLSearchParams(location.search).get('t');
+const flash = t => { $('msg').textContent = t; setTimeout(()=>$('msg').textContent='', 5000); };
+
+async function login() {
+  try { await api('/api/login', { phone:$('phone').value, pwd:$('pwd').value }); init(); }
+  catch (e) { $('loginErr').textContent = e.message; }
+}
+async function logout() { await api('/api/logout', {}); location.href = '/'; }
+
+async function init() {
+  try { me = await api('/api/me'); } catch { $('login').classList.remove('hide'); return; }
+  $('login').classList.add('hide'); $('app').classList.remove('hide');
+  $('who').textContent = me.first + ' ' + me.last; $('role').textContent = me.role;
+  if (pending) { await punch(pending); history.replaceState({}, '', '/'); }
+  refresh();
+}
+
+async function punch(token) {
+  try { const r = await api('/api/punch', { token, deviceId }); flash('Recorded: ' + r.type); }
+  catch (e) { flash('Error: ' + e.message); }
+}
+
+async function startScan() {
+  scanner = new Html5Qrcode('reader');
+  await scanner.start({ facingMode:'environment' }, { fps:10, qrbox:250 }, async text => {
+    await scanner.stop(); $('reader').innerHTML = '';
+    const t = new URL(text).searchParams.get('t');
+    await punch(t); refresh();
+  });
+}
+
+async function refresh() {
+  const t = await api('/api/today');
+  $('next').textContent = t.next || 'Done'; $('total').textContent = t.totalHours;
+  $('todayTbl').innerHTML = '<tr><th>Action</th><th>Time</th><th>IP</th></tr>' +
+    t.rows.map(r => `<tr><td>${r.type}</td><td>${new Date(r.ts).toLocaleTimeString()}</td><td>${r.ip}</td></tr>`).join('');
+  const ts = await api('/api/timesheet');
+  $('ts').innerHTML = `Period from ${ts.start} - <b>${ts.total} h</b><table>` +
+    ts.days.map(d => `<tr><td>${d.date}</td><td>${d.hours} h</td></tr>`).join('') + '</table>';
+  if (me.role !== 'USER') loadMgr();
+}
+
+async function loadMgr() {
+  $('mgr').classList.remove('hide');
+  $('bizForm').classList.toggle('hide', !['OWNER','SUPERADMIN'].includes(me.role));
+  $('rl').innerHTML = CAN[me.role].map(r => `<option>${r}</option>`).join('');
+  const biz = await api('/api/businesses');
+  $('bizList').innerHTML = biz.map(b => `<div>${b.name} - ${b.address} <button style="width:auto" onclick="showQr(${b.id})">Show QR</button></div>`).join('');
+  $('bz').innerHTML = biz.map(b => `<option value="${b.id}">${b.name}</option>`).join('');
+  const led = await api('/api/ledger');
+  $('led').innerHTML = '<tr><th>Name</th><th>Action</th><th>Time</th><th>Biz</th><th>IP</th><th>Device</th></tr>' +
+    led.map(r => `<tr><td>${r.name}</td><td>${r.type}</td><td>${new Date(r.ts).toLocaleTimeString()}</td><td>${r.business_id}</td><td>${r.ip}</td><td>${r.device_id.slice(0,8)}</td></tr>`).join('');
+  const al = await api('/api/alerts');
+  $('alerts').innerHTML = '<tr><th>Date</th><th>Device</th><th>User IDs</th></tr>' +
+    al.map(a => `<tr><td>${a.work_date}</td><td>${a.device_id.slice(0,8)}</td><td>${a.user_ids}</td></tr>`).join('');
+}
+
+async function showQr(id) { const q = await api('/api/qr/' + id); $('qrimg').src = q.img; $('qrurl').textContent = q.url; }
+async function addBiz() { await api('/api/businesses', { name:$('bn').value, address:$('ba').value }); loadMgr(); }
+async function addUser() {
+  try {
+    await api('/api/users', { first:$('f').value, last:$('l').value, type_acct:$('ta').value, work_address:$('wa').value,
+      phone:$('ph').value, pwd:$('pw').value, role:$('rl').value,
+      businessIds:[...$('bz').selectedOptions].map(o => o.value) });
+    flash('User created'); loadMgr();
+  } catch (e) { flash('Error: ' + e.message); }
+}
+init();
+</script></body></html>
